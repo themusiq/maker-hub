@@ -20,10 +20,10 @@ export const HUB_TOOLS: HubTool[] = [
     navLabel: "카드뉴스",
     href: "/cardnews",
     description:
-      "다크(01/02)·라이트(02/02) 1080×1350 카드뉴스를 실시간으로 편집하고 원본 해상도 PNG로 저장합니다.",
+      "12종 4:5(1080×1350) 프리셋(P01–P12)과 원클릭 JSON 붙여넣기로 빠르게 편집하고 원본 해상도 PNG로 저장합니다.",
     status: "active",
-    badge: "사용 가능",
-    meta: "1080 × 1350 PNG · 2장 구성",
+    badge: "v2 · 사용 가능",
+    meta: "1080 × 1350 PNG · 12 프리셋 · JSON 자동 채우기",
   },
   {
     id: "youtube",

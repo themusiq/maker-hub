@@ -3,17 +3,18 @@
 import { useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import {
-  DEFAULT_CARD_01,
-  DEFAULT_CARD_02,
-} from "@/lib/cardnewsDefaults";
+  PRESET_LIST,
+  PRESET_REGISTRY,
+  createInitialPresetData,
+} from "@/lib/cardnewsPresets";
 import type {
-  Card01Data,
-  Card02Data,
+  PresetDataMap,
+  PresetId,
   PreviewScaleMode,
 } from "@/types/cardnews";
-import { Card01Dark } from "./Card01Dark";
-import { Card02Light } from "./Card02Light";
-import { CardEditorForm } from "./CardEditorForm";
+import { JsonPanel } from "./JsonPanel";
+import { PresetEditorForm } from "./PresetEditorForm";
+import { PresetRenderer } from "./PresetRenderer";
 import { ScaledCardPreview } from "./ScaledCardPreview";
 import { exportCardAsPng } from "./captureCard";
 
@@ -24,29 +25,50 @@ const SCALE_OPTIONS: { value: PreviewScaleMode; label: string }[] = [
 ];
 
 export function CardNewsStudio() {
-  const [card01, setCard01] = useState<Card01Data>(DEFAULT_CARD_01);
-  const [card02, setCard02] = useState<Card02Data>(DEFAULT_CARD_02);
+  const [activePreset, setActivePreset] = useState<PresetId>("P01");
+  const [dataMap, setDataMap] = useState<PresetDataMap>(() =>
+    createInitialPresetData()
+  );
   const [scaleMode, setScaleMode] = useState<PreviewScaleMode>("fit");
-  const [exporting, setExporting] = useState<"01" | "02" | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  // Dedicated unscaled 1080x1350 refs positioned offscreen for crisp html2canvas capture
-  const exportCard01Ref = useRef<HTMLDivElement>(null);
-  const exportCard02Ref = useRef<HTMLDivElement>(null);
+  // Dedicated unscaled 1080x1350 offscreen node for crisp html2canvas capture
+  const exportNodeRef = useRef<HTMLDivElement>(null);
 
-  const handleExport = async (target: "01" | "02") => {
-    const node =
-      target === "01" ? exportCard01Ref.current : exportCard02Ref.current;
+  const activeMeta = PRESET_REGISTRY[activePreset];
+
+  const handleUpdatePresetData = <K extends PresetId>(
+    id: K,
+    next: PresetDataMap[K]
+  ) => {
+    setDataMap((prev) => ({ ...prev, [id]: next }));
+  };
+
+  const handleResetCurrent = () => {
+    const fallback = structuredClone(PRESET_REGISTRY[activePreset].defaultData);
+    setDataMap((prev) => ({ ...prev, [activePreset]: fallback }));
+    setExportError(null);
+  };
+
+  const handleApplyJson = (
+    preset: PresetId,
+    data: PresetDataMap[PresetId]
+  ) => {
+    setDataMap((prev) => ({ ...prev, [preset]: data }));
+    setActivePreset(preset);
+    setExportError(null);
+  };
+
+  const handleExport = async () => {
+    const node = exportNodeRef.current;
     if (!node || exporting) return;
 
-    setExporting(target);
+    setExporting(true);
     setExportError(null);
 
     try {
-      const filename =
-        target === "01"
-          ? "soli-cardnews-01-1080x1350.png"
-          : "soli-cardnews-02-1080x1350.png";
+      const filename = `soli-cardnews-${activePreset.toLowerCase()}-1080x1350.png`;
       await exportCardAsPng(node, filename);
     } catch (error) {
       console.error("Failed to export card PNG:", error);
@@ -54,14 +76,8 @@ export function CardNewsStudio() {
         "이미지 저장 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요."
       );
     } finally {
-      setExporting(null);
+      setExporting(false);
     }
-  };
-
-  const handleReset = () => {
-    setCard01(DEFAULT_CARD_01);
-    setCard02(DEFAULT_CARD_02);
-    setExportError(null);
   };
 
   return (
@@ -69,44 +85,91 @@ export function CardNewsStudio() {
       {/* Studio Action Header Bar */}
       <div className="flex flex-col gap-4 rounded-2xl border border-[#2A2E24] bg-[#161813] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
         <div className="space-y-1">
-          <h1 className="font-serif text-xl font-bold text-[#F4F1E8] sm:text-2xl">
-            스레드 카드뉴스 메이커
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-serif text-xl font-bold text-[#F4F1E8] sm:text-2xl">
+              스레드 카드뉴스 메이커 v2
+            </h1>
+            <span className="rounded-full border border-[#3F4B31] bg-[#22281C] px-2.5 py-0.5 text-[11px] font-semibold text-[#B8D19A]">
+              12 프리셋
+            </span>
+          </div>
           <p className="text-xs text-[#A6A396] sm:text-sm">
-            미리보기 배율과 관계없이 원본 1080 × 1350 PNG로 저장됩니다.
+            프리셋 선택 또는 JSON 붙여넣기로 빠르게 작성하고, 원본 1080 × 1350 PNG로 저장합니다.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={() => handleExport("01")}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3B4231] bg-[#22271C] px-4 py-2 text-sm font-semibold text-[#F4F1E8] transition-colors hover:border-[#8BA870] hover:bg-[#2A3122] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {exporting === "01" ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#B8D19A]" />
-            ) : (
-              <Download className="h-4 w-4 text-[#B8D19A]" />
-            )}
-            01 저장
-          </button>
-
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={() => handleExport("02")}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F4F1E8] px-4 py-2 text-sm font-semibold text-[#161813] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {exporting === "02" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            02 저장
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={exporting}
+          onClick={handleExport}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#F4F1E8] px-5 py-2.5 text-sm font-bold text-[#161813] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {exporting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Download className="h-4 w-4" />
+          )}
+          PNG 저장 ({activePreset} · 1080×1350)
+        </button>
       </div>
+
+      {/* Preset Selector Grid (mobile-friendly horizontal scroll / responsive wrap) */}
+      <section aria-label="카드뉴스 프리셋 선택" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-[#C9C6B9]">
+            프리셋 선택 (P01–P12)
+          </span>
+          <span className="text-xs text-[#8E9185]">
+            현재: {activeMeta.id} · {activeMeta.shortName}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {PRESET_LIST.map((preset) => {
+            const isSelected = preset.id === activePreset;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setActivePreset(preset.id)}
+                className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  isSelected
+                    ? "border-[#8BA870] bg-[#242B1D] text-[#F4F1E8]"
+                    : "border-[#2A2E24] bg-[#141611] text-[#BDB9AB] hover:border-[#444D38] hover:text-[#F4F1E8]"
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
+                  <span
+                    className={`text-xs font-bold ${
+                      isSelected ? "text-[#C8DBA9]" : "text-[#8BA870]"
+                    }`}
+                  >
+                    {preset.id}
+                  </span>
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      preset.theme === "light"
+                        ? "bg-[#F4F1E8] ring-1 ring-[#6F7267]"
+                        : "bg-[#2C3125] ring-1 ring-[#5A634D]"
+                    }`}
+                    title={preset.theme === "light" ? "라이트 톤" : "다크 톤"}
+                  />
+                </div>
+                <span className="mt-1 line-clamp-1 text-xs font-medium">
+                  {preset.shortName}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* JSON Auto-Fill & Copy Bar */}
+      <JsonPanel
+        activePreset={activePreset}
+        activeData={dataMap[activePreset]}
+        onApplyJson={handleApplyJson}
+      />
 
       {exportError && (
         <div
@@ -118,18 +181,17 @@ export function CardNewsStudio() {
       )}
 
       {/* Main Responsive Workspace */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(360px,430px)_1fr]">
-        {/* Left: Real-time Editor Form */}
-        <CardEditorForm
-          card01={card01}
-          card02={card02}
-          onChangeCard01={setCard01}
-          onChangeCard02={setCard02}
-          onReset={handleReset}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(360px,440px)_1fr]">
+        {/* Left: Dynamic Preset Editor */}
+        <PresetEditorForm
+          presetId={activePreset}
+          dataMap={dataMap}
+          onUpdatePresetData={handleUpdatePresetData}
+          onResetCurrent={handleResetCurrent}
         />
 
-        {/* Right: Scale Controls + Previews */}
-        <div className="min-w-0 space-y-6">
+        {/* Right: Scale Controls + Live Scaled Preview */}
+        <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#262A20] bg-[#141611] px-4 py-3">
             <span className="text-xs font-medium text-[#A6A396]">
               미리보기 배율
@@ -156,24 +218,12 @@ export function CardNewsStudio() {
             </div>
           </div>
 
-          <div
-            className={
-              scaleMode === "fit"
-                ? "grid gap-6 xl:grid-cols-2"
-                : "flex flex-col gap-8"
-            }
+          <ScaledCardPreview
+            label={`${activeMeta.id} · ${activeMeta.shortName}`}
+            scaleMode={scaleMode}
           >
-            <ScaledCardPreview label="01 / 02 다크 카드" scaleMode={scaleMode}>
-              <Card01Dark data={card01} />
-            </ScaledCardPreview>
-
-            <ScaledCardPreview
-              label="02 / 02 라이트 카드"
-              scaleMode={scaleMode}
-            >
-              <Card02Light data={card02} />
-            </ScaledCardPreview>
-          </div>
+            <PresetRenderer presetId={activePreset} dataMap={dataMap} />
+          </ScaledCardPreview>
         </div>
       </div>
 
@@ -188,8 +238,11 @@ export function CardNewsStudio() {
           zIndex: -1,
         }}
       >
-        <Card01Dark ref={exportCard01Ref} data={card01} />
-        <Card02Light ref={exportCard02Ref} data={card02} />
+        <PresetRenderer
+          ref={exportNodeRef}
+          presetId={activePreset}
+          dataMap={dataMap}
+        />
       </div>
     </div>
   );
